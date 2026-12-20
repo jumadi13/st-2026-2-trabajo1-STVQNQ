@@ -1,99 +1,315 @@
-# Métodos univariados. Cada yhat[t] se calcula usando solo y[1:(t-1)].
+# Métodos univariados.
+# Cada yhat[t] se calcula usando únicamente y[1:(t-1)].
+
+.validar_serie <- function(y, nombre = "y", minimo = 1L) {
+  if (!is.numeric(y) || !is.null(dim(y)) || length(y) < minimo) {
+    stop(sprintf("'%s' debe ser un vector numérico de longitud al menos %d.",
+                 nombre, minimo), call. = FALSE)
+  }
+  if (any(!is.finite(y))) {
+    stop(sprintf("'%s' debe contener únicamente valores finitos.", nombre),
+         call. = FALSE)
+  }
+  invisible(as.numeric(y))
+}
+
+.validar_entero <- function(x, nombre, minimo = 1L, maximo = Inf) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
+      x != floor(x) || x < minimo || x > maximo) {
+    stop(sprintf("'%s' debe ser un entero entre %s y %s.",
+                 nombre, minimo, maximo), call. = FALSE)
+  }
+  invisible(as.integer(x))
+}
+
+.validar_suavizamiento <- function(x, nombre) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
+      x < 0 || x > 1) {
+    stop(sprintf("'%s' debe ser un escalar numérico entre 0 y 1.",
+                 nombre), call. = FALSE)
+  }
+  invisible(as.numeric(x))
+}
+
+.validar_horizonte <- function(h) {
+  .validar_entero(h, "h", minimo = 0L)
+  invisible(as.integer(h))
+}
+
+.pronostico_constante <- function(valor) {
+  function(h) {
+    .validar_horizonte(h)
+    rep(as.numeric(valor), as.integer(h))
+  }
+}
+
+.ajustar_coeficientes <- function(X, y, nombre = "modelo") {
+  X <- as.matrix(X)
+  ajuste <- qr(X)
+  if (ajuste$rank < ncol(X)) {
+    stop(sprintf("La matriz del %s no tiene rango completo.", nombre),
+         call. = FALSE)
+  }
+  qr.coef(ajuste, y)
+}
+
 ajustar_media <- function(y) {
-  yh <- rep(NA_real_, length(y)); for (t in 2:length(y)) yh[t] <- mean(y[1:(t-1)])
-  list(yhat=yh, pronosticar=function(h) rep(mean(y), h), parametros=list())
+  .validar_serie(y)
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  if (n >= 2L) {
+    for (t in 2:n) yh[t] <- mean(y[seq_len(t - 1L)])
+  }
+  list(yhat = yh, pronosticar = .pronostico_constante(mean(y)),
+       parametros = list())
 }
+
 ajustar_ingenuo <- function(y) {
-  yh <- rep(NA_real_, length(y)); if (length(y)>1) yh[2:length(y)] <- y[1:(length(y)-1)]
-  list(yhat=yh, pronosticar=function(h) rep(tail(y,1), h), parametros=list())
+  .validar_serie(y)
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  if (n >= 2L) yh[2:n] <- y[seq_len(n - 1L)]
+  list(yhat = yh, pronosticar = .pronostico_constante(tail(y, 1L)),
+       parametros = list())
 }
+
 ajustar_ingenuo_estacional <- function(y, s) {
-  if (length(y)<=s) stop("Se requiere al menos un ciclo completo")
-  yh <- rep(NA_real_, length(y)); yh[(s+1):length(y)] <- y[1:(length(y)-s)]
-  list(yhat=yh, pronosticar=function(h) vapply(seq_len(h), function(j) y[length(y)-s+(j-1)%%s+1], numeric(1)), parametros=list(s=s))
+  .validar_serie(y, minimo = 2L)
+  .validar_entero(s, "s", minimo = 1L, maximo = length(y) - 1L)
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  yh[(s + 1L):n] <- y[seq_len(n - s)]
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    vapply(seq_len(h), function(j) {
+      y[n - s + (j - 1L) %% s + 1L]
+    }, numeric(1))
+  }
+  list(yhat = yh, pronosticar = pron, parametros = list(s = as.integer(s)))
 }
+
 ajustar_mm <- function(y, k) {
-  yh <- rep(NA_real_, length(y)); if (length(y)>k) for (t in (k+1):length(y)) yh[t] <- mean(y[(t-k):(t-1)])
-  list(yhat=yh, pronosticar=function(h) rep(mean(tail(y,k)),h), parametros=list(k=k))
+  .validar_serie(y)
+  .validar_entero(k, "k", minimo = 1L, maximo = length(y))
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  if (n > k) {
+    for (t in (k + 1L):n) yh[t] <- mean(y[(t - k):(t - 1L)])
+  }
+  list(yhat = yh, pronosticar = .pronostico_constante(mean(tail(y, k))),
+       parametros = list(k = as.integer(k)))
 }
+
 ajustar_ses <- function(y, alpha) {
-  yh <- rep(NA_real_, length(y)); nivel <- y[1]
-  for (t in 2:length(y)) { yh[t] <- nivel; nivel <- alpha*y[t]+(1-alpha)*nivel }
-  list(yhat=yh, pronosticar=function(h) rep(nivel,h), parametros=list(alpha=alpha))
+  .validar_serie(y, minimo = 2L)
+  .validar_suavizamiento(alpha, "alpha")
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  nivel <- y[1L]
+  for (t in 2:n) {
+    yh[t] <- nivel
+    nivel <- alpha * y[t] + (1 - alpha) * nivel
+  }
+  list(yhat = yh, pronosticar = .pronostico_constante(nivel),
+       parametros = list(alpha = as.numeric(alpha)))
 }
+
 ajustar_dmm <- function(y, k) {
-  yh <- rep(NA_real_, length(y)); n <- length(y)
-  if (n >= 2*k) for (t in (2*k):n) {
-    m1 <- mean(y[(t-k):(t-1)])
-    medias <- vapply((t-2*k+1):(t-k), function(j) mean(y[j:(j+k-1)]), numeric(1))
-    m2 <- mean(medias); a <- 2*m1-m2; b <- 2*(m1-m2)/(k-1); yh[t] <- a+b
+  .validar_serie(y, minimo = 2L)
+  .validar_entero(k, "k", minimo = 2L,
+                  maximo = floor(length(y) / 2L))
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  for (t in (2L * k):n) {
+    m1 <- mean(y[(t - k):(t - 1L)])
+    medias <- vapply((t - 2L * k + 1L):(t - k), function(j) {
+      mean(y[j:(j + k - 1L)])
+    }, numeric(1))
+    m2 <- mean(medias)
+    a <- 2 * m1 - m2
+    b <- 2 * (m1 - m2) / (k - 1)
+    yh[t] <- a + b
   }
   pron <- function(h) {
-    if (n < 2*k) return(rep(tail(y,1),h))
-    m1 <- mean(tail(y,k)); medias <- vapply((n-2*k+1):(n-k), function(j) mean(y[j:(j+k-1)]), numeric(1))
-    m2 <- mean(medias); a <- 2*m1-m2; b <- 2*(m1-m2)/(k-1); a+b*seq_len(h)
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    m1 <- mean(tail(y, k))
+    medias <- vapply((n - 2L * k + 1L):(n - k), function(j) {
+      mean(y[j:(j + k - 1L)])
+    }, numeric(1))
+    m2 <- mean(medias)
+    a <- 2 * m1 - m2
+    b <- 2 * (m1 - m2) / (k - 1)
+    a + b * seq_len(h)
   }
-  list(yhat=yh, pronosticar=pron, parametros=list(k=k))
+  list(yhat = yh, pronosticar = pron, parametros = list(k = as.integer(k)))
 }
-ajustar_tendencia <- function(y, tipo=c("lineal","cuadratica","exponencial")) {
-  tipo <- match.arg(tipo); n <- length(y); grado <- if (tipo=="cuadratica") 2 else 1
-  Xfun <- function(t) if (grado==2) cbind(1,t,t^2) else cbind(1,t)
-  respuesta <- function(z) if (tipo=="exponencial") log(z) else z
-  yh <- rep(NA_real_,n); minimo <- grado+2
-  if (n >= minimo) for (t in minimo:n) {
-    tt <- seq_len(t-1); b <- solve(crossprod(Xfun(tt)), crossprod(Xfun(tt), respuesta(y[1:(t-1)])))
-    pred <- sum(Xfun(t) * as.vector(b)); yh[t] <- if (tipo=="exponencial") exp(pred) else pred
+
+ajustar_tendencia <- function(y,
+                              tipo = c("lineal", "cuadratica", "exponencial")) {
+  tipo <- match.arg(tipo)
+  .validar_serie(y, minimo = if (tipo == "cuadratica") 4L else 3L)
+  if (tipo == "exponencial" && any(y <= 0)) {
+    stop("La tendencia exponencial requiere valores estrictamente positivos.",
+         call. = FALSE)
   }
-  tt <- seq_len(n); b <- solve(crossprod(Xfun(tt)), crossprod(Xfun(tt), respuesta(y)))
-  pron <- function(h) { z <- Xfun(n+seq_len(h)) %*% b; if (tipo=="exponencial") as.vector(exp(z)) else as.vector(z) }
-  list(yhat=yh, pronosticar=pron, parametros=list(tipo=tipo, coef=as.vector(b)))
+
+  n <- length(y)
+  grado <- if (tipo == "cuadratica") 2L else 1L
+  Xfun <- function(t) {
+    if (grado == 2L) cbind(1, t, t^2) else cbind(1, t)
+  }
+  respuesta <- if (tipo == "exponencial") log(y) else y
+  yh <- rep(NA_real_, n)
+  minimo <- grado + 2L
+
+  if (n >= minimo) {
+    for (t in minimo:n) {
+      tt <- seq_len(t - 1L)
+      b <- .ajustar_coeficientes(Xfun(tt), respuesta[seq_len(t - 1L)],
+                                 "modelo de tendencia")
+      pred <- sum(Xfun(t) * b)
+      yh[t] <- if (tipo == "exponencial") exp(pred) else pred
+    }
+  }
+
+  b <- .ajustar_coeficientes(Xfun(seq_len(n)), respuesta,
+                             "modelo de tendencia")
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    z <- Xfun(n + seq_len(h)) %*% b
+    if (tipo == "exponencial") as.vector(exp(z)) else as.vector(z)
+  }
+  list(yhat = yh, pronosticar = pron,
+       parametros = list(tipo = tipo, coef = as.vector(b)))
 }
+
 ajustar_tendencia_estacional <- function(y, s) {
-  n <- length(y); Xfun <- function(t) {
-    temporada <- (t-1) %% s + 1
-    cbind(1, t, 1.0*outer(temporada, 2:s, "=="))
+  .validar_serie(y, minimo = 4L)
+  .validar_entero(s, "s", minimo = 2L, maximo = length(y) - 2L)
+  n <- length(y)
+  Xfun <- function(t) {
+    temporada <- (t - 1L) %% s + 1L
+    cbind(1, t, 1.0 * outer(temporada, 2:s, "=="))
   }
-  yh <- rep(NA_real_,n); minimo <- s+2
-  if (n >= minimo) for (t in minimo:n) {
-    tt <- seq_len(t-1); X <- Xfun(tt); b <- solve(crossprod(X),crossprod(X,y[1:(t-1)]))
-    yh[t] <- as.numeric(Xfun(t) %*% b)
+  yh <- rep(NA_real_, n)
+  minimo <- s + 2L
+
+  if (n >= minimo) {
+    for (t in minimo:n) {
+      tt <- seq_len(t - 1L)
+      b <- .ajustar_coeficientes(Xfun(tt), y[seq_len(t - 1L)],
+                                 "modelo de tendencia estacional")
+      yh[t] <- as.numeric(Xfun(t) %*% b)
+    }
   }
-  X <- Xfun(seq_len(n)); b <- solve(crossprod(X),crossprod(X,y))
-  list(yhat=yh, pronosticar=function(h) as.vector(Xfun(n+seq_len(h)) %*% b), parametros=list(s=s,coef=as.vector(b)))
+
+  b <- .ajustar_coeficientes(Xfun(seq_len(n)), y,
+                             "modelo de tendencia estacional")
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    as.vector(Xfun(n + seq_len(h)) %*% b)
+  }
+  list(yhat = yh, pronosticar = pron,
+       parametros = list(s = as.integer(s), coef = as.vector(b)))
 }
+
 ajustar_holt <- function(y, alpha, beta) {
-  n <- length(y); yh <- rep(NA_real_,n); nivel <- y[1]; tendencia <- if (n>1) y[2]-y[1] else 0
-  if (n>1) for (t in 2:n) {
-    yh[t] <- nivel+tendencia; anterior <- nivel
-    nivel <- alpha*y[t]+(1-alpha)*(nivel+tendencia)
-    tendencia <- beta*(nivel-anterior)+(1-beta)*tendencia
+  .validar_serie(y, minimo = 2L)
+  .validar_suavizamiento(alpha, "alpha")
+  .validar_suavizamiento(beta, "beta")
+  n <- length(y)
+  yh <- rep(NA_real_, n)
+  nivel <- y[1L]
+  tendencia <- y[2L] - y[1L]
+
+  for (t in 2:n) {
+    yh[t] <- nivel + tendencia
+    anterior <- nivel
+    nivel <- alpha * y[t] + (1 - alpha) * (nivel + tendencia)
+    tendencia <- beta * (nivel - anterior) + (1 - beta) * tendencia
   }
-  list(yhat=yh, pronosticar=function(h) nivel+tendencia*seq_len(h), parametros=list(alpha=alpha,beta=beta))
+
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    nivel + tendencia * seq_len(h)
+  }
+  list(yhat = yh, pronosticar = pron,
+       parametros = list(alpha = as.numeric(alpha), beta = as.numeric(beta)))
 }
+
 ajustar_hw <- function(y, s, alpha, beta, gamma) {
-  n <- length(y); if (n < 2*s) stop("HW requiere al menos dos ciclos")
-  nivel <- mean(y[1:s]); tendencia <- (mean(y[(s+1):(2*s)])-nivel)/s
-  est <- y[1:s]-nivel; yh <- rep(NA_real_,n)
-  for (t in (s+1):n) {
-    j <- (t-s-1) %% s + 1; yh[t] <- nivel+tendencia+est[j]; anterior <- nivel
-    nivel <- alpha*(y[t]-est[j])+(1-alpha)*(nivel+tendencia)
-    tendencia <- beta*(nivel-anterior)+(1-beta)*tendencia
-    est[j] <- gamma*(y[t]-nivel)+(1-gamma)*est[j]
+  .validar_serie(y, minimo = 4L)
+  .validar_entero(s, "s", minimo = 2L, maximo = floor(length(y) / 2L))
+  .validar_suavizamiento(alpha, "alpha")
+  .validar_suavizamiento(beta, "beta")
+  .validar_suavizamiento(gamma, "gamma")
+
+  n <- length(y)
+  nivel <- mean(y[seq_len(s)])
+  tendencia <- (mean(y[(s + 1L):(2L * s)]) - nivel) / s
+  est <- y[seq_len(s)] - nivel
+  yh <- rep(NA_real_, n)
+
+  for (t in (s + 1L):n) {
+    j <- (t - s - 1L) %% s + 1L
+    yh[t] <- nivel + tendencia + est[j]
+    anterior <- nivel
+    nivel <- alpha * (y[t] - est[j]) + (1 - alpha) * (nivel + tendencia)
+    tendencia <- beta * (nivel - anterior) + (1 - beta) * tendencia
+    est[j] <- gamma * (y[t] - nivel) + (1 - gamma) * est[j]
   }
-  pron <- function(h) vapply(seq_len(h), function(j) nivel+j*tendencia+est[(n-s+j-1)%%s+1], numeric(1))
-  list(yhat=yh, pronosticar=pron, parametros=list(s=s,alpha=alpha,beta=beta,gamma=gamma))
+
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    vapply(seq_len(h), function(j) {
+      nivel + j * tendencia + est[(n - s + j - 1L) %% s + 1L]
+    }, numeric(1))
+  }
+  list(yhat = yh, pronosticar = pron,
+       parametros = list(s = as.integer(s), alpha = as.numeric(alpha),
+                         beta = as.numeric(beta), gamma = as.numeric(gamma)))
 }
+
 ajustar_hw_mult <- function(y, s, alpha, beta, gamma) {
-  n <- length(y); if (any(y<=0)) stop("HW multiplicativo requiere valores positivos")
-  if (n < 2*s) stop("HW requiere al menos dos ciclos")
-  nivel <- mean(y[1:s]); tendencia <- (mean(y[(s+1):(2*s)])-nivel)/s
-  est <- y[1:s]/nivel; yh <- rep(NA_real_,n)
-  for (t in (s+1):n) {
-    j <- (t-s-1) %% s + 1; yh[t] <- (nivel+tendencia)*est[j]; anterior <- nivel
-    nivel <- alpha*(y[t]/est[j])+(1-alpha)*(nivel+tendencia)
-    tendencia <- beta*(nivel-anterior)+(1-beta)*tendencia
-    est[j] <- gamma*(y[t]/nivel)+(1-gamma)*est[j]
+  .validar_serie(y, minimo = 4L)
+  if (any(y <= 0)) {
+    stop("HW multiplicativo requiere valores estrictamente positivos.",
+         call. = FALSE)
   }
-  pron <- function(h) vapply(seq_len(h), function(j) (nivel+j*tendencia)*est[(n-s+j-1)%%s+1], numeric(1))
-  list(yhat=yh, pronosticar=pron, parametros=list(s=s,alpha=alpha,beta=beta,gamma=gamma))
+  .validar_entero(s, "s", minimo = 2L, maximo = floor(length(y) / 2L))
+  .validar_suavizamiento(alpha, "alpha")
+  .validar_suavizamiento(beta, "beta")
+  .validar_suavizamiento(gamma, "gamma")
+
+  n <- length(y)
+  nivel <- mean(y[seq_len(s)])
+  tendencia <- (mean(y[(s + 1L):(2L * s)]) - nivel) / s
+  est <- y[seq_len(s)] / nivel
+  yh <- rep(NA_real_, n)
+
+  for (t in (s + 1L):n) {
+    j <- (t - s - 1L) %% s + 1L
+    yh[t] <- (nivel + tendencia) * est[j]
+    anterior <- nivel
+    nivel <- alpha * (y[t] / est[j]) + (1 - alpha) * (nivel + tendencia)
+    tendencia <- beta * (nivel - anterior) + (1 - beta) * tendencia
+    est[j] <- gamma * (y[t] / nivel) + (1 - gamma) * est[j]
+  }
+
+  pron <- function(h) {
+    .validar_horizonte(h)
+    if (h == 0L) return(numeric(0))
+    vapply(seq_len(h), function(j) {
+      (nivel + j * tendencia) * est[(n - s + j - 1L) %% s + 1L]
+    }, numeric(1))
+  }
+  list(yhat = yh, pronosticar = pron,
+       parametros = list(s = as.integer(s), alpha = as.numeric(alpha),
+                         beta = as.numeric(beta), gamma = as.numeric(gamma)))
 }
