@@ -57,3 +57,92 @@ prueba_media_manual <- function(e) {
 validar_errores <- function(e,m=min(floor(length(e)/4),24)) {
   list(media=mean(e),sd=sd(e),t=prueba_media_manual(e),lb=ljung_box(e,m),jb=jarque_bera_manual(e),dw=durbin_watson_manual(e))
 }
+
+# Contraste F parcial para comparar dos modelos lineales anidados.
+# El modelo restringido debe estar contenido en el modelo completo.
+prueba_f_parcial_manual <- function(X_restringido, X_completo, y, tol = 1e-10) {
+  if (!is.numeric(y) || is.matrix(y) || length(y) < 1L || any(!is.finite(y))) {
+    stop("'y' debe ser un vector numérico finito.", call. = FALSE)
+  }
+  if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0) {
+    stop("'tol' debe ser un escalar positivo y finito.", call. = FALSE)
+  }
+
+  X_restringido <- as.matrix(X_restringido)
+  X_completo <- as.matrix(X_completo)
+  n <- length(y)
+
+  if (!is.numeric(X_restringido) || !is.numeric(X_completo) ||
+      nrow(X_restringido) != n || nrow(X_completo) != n ||
+      ncol(X_restringido) < 1L || ncol(X_completo) < 1L ||
+      any(!is.finite(X_restringido)) || any(!is.finite(X_completo))) {
+    stop("Las matrices de diseño deben ser numéricas, finitas y tener n filas.",
+         call. = FALSE)
+  }
+
+  p_restringido <- ncol(X_restringido)
+  p_completo <- ncol(X_completo)
+  q <- p_completo - p_restringido
+  gl_denominador <- n - p_completo
+
+  if (q <= 0L) {
+    stop("El modelo completo debe incluir al menos un parámetro adicional.",
+         call. = FALSE)
+  }
+  if (gl_denominador <= 0L) {
+    stop("No hay grados de libertad residuales suficientes para el modelo completo.",
+         call. = FALSE)
+  }
+
+  qr_restringido <- qr(X_restringido, tol = tol)
+  qr_completo <- qr(X_completo, tol = tol)
+  if (qr_restringido$rank < p_restringido) {
+    stop("La matriz restringida no tiene rango completo.", call. = FALSE)
+  }
+  if (qr_completo$rank < p_completo) {
+    stop("La matriz completa no tiene rango completo.", call. = FALSE)
+  }
+
+  X_restringido_proyectada <- qr.fitted(qr_completo, X_restringido)
+  error_anidamiento <- max(abs(X_restringido - X_restringido_proyectada))
+  escala_X <- max(1, max(abs(X_restringido)))
+  if (error_anidamiento > tol * escala_X) {
+    stop("El modelo restringido no está anidado en el modelo completo.",
+         call. = FALSE)
+  }
+
+  beta_restringido <- qr.coef(qr_restringido, y)
+  beta_completo <- qr.coef(qr_completo, y)
+  residuos_restringido <- as.vector(y - X_restringido %*% beta_restringido)
+  residuos_completo <- as.vector(y - X_completo %*% beta_completo)
+  SCR_restringido <- sum(residuos_restringido^2)
+  SCR_completo <- sum(residuos_completo^2)
+
+  diferencia_SCR <- SCR_restringido - SCR_completo
+  tolerancia_SCR <- tol * max(1, SCR_restringido, SCR_completo)
+  if (diferencia_SCR < -tolerancia_SCR) {
+    stop("La SCR del modelo completo supera la del restringido; revise el anidamiento.",
+         call. = FALSE)
+  }
+  diferencia_SCR <- max(diferencia_SCR, 0)
+  cuadrado_medio_residual <- SCR_completo / gl_denominador
+  if (!is.finite(cuadrado_medio_residual) || cuadrado_medio_residual <= 0) {
+    stop("La varianza residual del modelo completo no permite calcular un F finito.",
+         call. = FALSE)
+  }
+
+  F <- (diferencia_SCR / q) / cuadrado_medio_residual
+  p_valor <- pf(F, df1 = q, df2 = gl_denominador, lower.tail = FALSE)
+
+  list(
+    F = as.numeric(F),
+    gl_numerador = as.integer(q),
+    gl_denominador = as.integer(gl_denominador),
+    p_valor = as.numeric(p_valor),
+    SCR_restringido = as.numeric(SCR_restringido),
+    SCR_completo = as.numeric(SCR_completo),
+    diferencia_SCR = as.numeric(diferencia_SCR),
+    decision_5pct = if (p_valor < 0.05) "rechazar H0" else "no rechazar H0"
+  )
+}
+

@@ -73,7 +73,7 @@ Para la serie 3, el último dato es sábado 11 de octubre de 2025, mientras que 
 
 ![](../figs/s1_rezagos.png){fig-alt="Gráficos de rezagos de cartera"}
 
-La serie presenta una tendencia creciente sostenida. La amplitud de las medias por mes calendario es pequeña en relación con la tendencia y la evidencia exploratoria no respalda estacionalidad anual: tras retirar una tendencia lineal, la comparación descriptiva de medias por mes da F = `r fmt(est$F_anova_sobre_residuo_lineal[est$serie==1])` y p = `r fp(est$p_valor[est$serie==1])`. Se considera el período 12 como candidato de contraste, no como un hecho establecido.
+La serie presenta una tendencia creciente sostenida. La amplitud de las medias por mes calendario es pequeña en relación con esa tendencia. Al evaluar conjuntamente las variables indicadoras de los doce meses, una vez incluida la tendencia lineal, se obtiene F = `r fmt(est$F_parcial[est$serie==1])` con `r est$gl_numerador[est$serie==1]` y `r est$gl_denominador[est$serie==1]` grados de libertad, y p = `r fp(est$p_valor_parcial[est$serie==1])`. Con este resultado no se encuentra evidencia suficiente para afirmar que exista un patrón estacional anual en la cartera.
 
 ## Serie 2: primas emitidas
 
@@ -85,7 +85,7 @@ La serie presenta una tendencia creciente sostenida. La amplitud de las medias p
 
 ![](../figs/s2_descomposicion.png){fig-alt="Descomposición clásica multiplicativa de primas"}
 
-La serie muestra crecimiento de nivel y diferencias entre trimestres. Para el período candidato 4, la amplitud de las medias trimestrales es `r fmt(est$amplitud_medias[est$serie==2])` miles de millones; después de retirar tendencia lineal, el diagnóstico exploratorio arroja F = `r fmt(est$F_anova_sobre_residuo_lineal[est$serie==2])` y p = `r fp(est$p_valor[est$serie==2])`. La estructura estacional es consistente con un patrón multiplicativo; se usa una descomposición clásica manual con media móvil centrada, índices estacionales normalizados y residuo.
+La serie muestra crecimiento de nivel y diferencias entre trimestres. Para el período candidato 4, la amplitud de las medias trimestrales es `r fmt(est$amplitud_medias[est$serie==2])` miles de millones. Al contrastar conjuntamente los efectos de los trimestres, controlando por la tendencia lineal, se obtiene F = `r fmt(est$F_parcial[est$serie==2])` con `r est$gl_numerador[est$serie==2]` y `r est$gl_denominador[est$serie==2]` grados de libertad, y p = `r fp(est$p_valor_parcial[est$serie==2])`. El resultado respalda la presencia de diferencias trimestrales que conviene incorporar al pronóstico. La estructura estacional es consistente con un patrón multiplicativo; se usa una descomposición clásica manual con media móvil centrada, índices estacionales normalizados y residuo.
 
 ## Serie 3: rechazos diarios
 
@@ -93,7 +93,39 @@ La serie muestra crecimiento de nivel y diferencias entre trimestres. Para el pe
 
 ![](../figs/s3_rezagos.png){fig-alt="Gráficos de rezagos de rechazos"}
 
-No se atribuye estacionalidad semanal solo por haber probado el período 7. La amplitud de las medias por día de semana es `r fmt(est$amplitud_medias[est$serie==3])` transacciones y la comparación exploratoria después de retirar tendencia lineal da F = `r fmt(est$F_anova_sobre_residuo_lineal[est$serie==3])` y p = `r fp(est$p_valor[est$serie==3])`. La serie oscila alrededor de un nivel aproximadamente estable, con dependencia negativa marcada en el primer rezago.
+No se atribuye estacionalidad semanal solo por haber probado el período 7. La amplitud de las medias por día de semana es `r fmt(est$amplitud_medias[est$serie==3])` transacciones. Al evaluar conjuntamente los seis indicadores de día de semana, manteniendo la tendencia lineal en el modelo, se obtiene F = `r fmt(est$F_parcial[est$serie==3])` con `r est$gl_numerador[est$serie==3]` y `r est$gl_denominador[est$serie==3]` grados de libertad, y p = `r fp(est$p_valor_parcial[est$serie==3])`. La serie oscila alrededor de un nivel aproximadamente estable, con dependencia negativa marcada en el primer rezago; por tanto, el resultado del contraste se interpreta junto con el comportamiento temporal y no de forma aislada.
+
+
+## Contraste conjunto de la estacionalidad
+
+Para evaluar si las diferencias entre meses, trimestres o días de la semana aportan información adicional, se compara una tendencia lineal con un modelo que incorpora, además, variables indicadoras para las categorías del período considerado. La comparación se plantea como un contraste entre modelos anidados: el primero conserva únicamente el intercepto y el tiempo, mientras que el segundo incorpora los efectos estacionales.
+
+Las hipótesis se expresan como
+
+\[
+H_0:\gamma_2=\gamma_3=\cdots=\gamma_s=0,
+\qquad
+H_1:\text{al menos uno de los }\gamma_j\text{ es distinto de cero}.
+\]
+
+El estadístico se calcula manualmente a partir de las sumas de cuadrados residuales de ambos modelos:
+
+\[
+F=\frac{(SCR_R-SCR_C)/q}{SCR_C/(n-p_C)},
+\]
+
+
+donde `SCR_R` corresponde al modelo restringido, `SCR_C` al modelo completo, `q` es el número de restricciones y `p_C` es el número de parámetros del modelo completo. Bajo la hipótesis nula y los supuestos del modelo lineal clásico, el estadístico sigue una distribución F con `q` y `n-p_C` grados de libertad. La decisión se toma con un nivel de significancia del 5 %: un valor p menor que 0,05 indica evidencia de que las categorías estacionales, consideradas en conjunto, mejoran la explicación de la serie una vez controlada la tendencia lineal.
+
+La tabla resume el contraste para los tres períodos candidatos. El cálculo se realiza con las matrices de diseño y las sumas de cuadrados obtenidas mediante operaciones matriciales; la comparación con los modelos ajustados por `lm()` se conserva únicamente como verificación independiente del resultado.
+
+```{r}
+print(est[,c("serie","periodo_candidato","F_parcial","gl_numerador",
+             "gl_denominador","SCR_restringido","SCR_completo",
+             "p_valor_parcial","decision_5pct")],row.names=FALSE)
+```
+
+Este contraste permite distinguir entre observar diferencias en los promedios por categoría y contar con evidencia estadística de que esas diferencias son relevantes una vez incluida la tendencia. Su lectura se complementa con los gráficos, la amplitud de las medias estacionales y el análisis de dependencia que se presenta más adelante.
 
 # Operador de rezago
 

@@ -72,10 +72,10 @@
 1,"Doble media móvil","k 10",8.60820731732041
 1,"Doble media móvil","k 11",9.27691294062134
 1,"Doble media móvil","k 12",10.1287452427584
-1,"Tendencia lineal","fijo",80.6280199187049
-1,"Tendencia cuadrática","fijo",13.4345035814261
-1,"Tendencia exponencial","fijo",65.1101874203208
-1,"Tendencia estacional","fijo",99.5019666377032
+1,"Tendencia lineal","fijo",80.6280199187021
+1,"Tendencia cuadrática","fijo",13.4345035814315
+1,"Tendencia exponencial","fijo",65.1101874203623
+1,"Tendencia estacional","fijo",99.5019666377005
 1,"Holt","alpha 0.05;beta 0.05",397.382643015393
 1,"Holt","alpha 0.05;beta 0.1",176.144646091018
 1,"Holt","alpha 0.05;beta 0.15",123.799724357256
@@ -2551,8 +2551,8 @@
 2,"Doble media móvil","k 12",405.30509950196
 2,"Tendencia lineal","fijo",364.8738974216
 2,"Tendencia cuadrática","fijo",434.374687411962
-2,"Tendencia exponencial","fijo",416.951978533525
-2,"Tendencia estacional","fijo",50.3100058529374
+2,"Tendencia exponencial","fijo",416.951978533526
+2,"Tendencia estacional","fijo",50.3100058529373
 2,"Holt","alpha 0.05;beta 0.05",2955.90446503784
 2,"Holt","alpha 0.05;beta 0.1",1660.08671831741
 2,"Holt","alpha 0.05;beta 0.15",1220.12252844444
@@ -5027,8 +5027,8 @@
 3,"Doble media móvil","k 11",48.6528133834891
 3,"Doble media móvil","k 12",50.3406512629603
 3,"Tendencia lineal","fijo",47.0802175231792
-3,"Tendencia cuadrática","fijo",58.8589539839412
-3,"Tendencia exponencial","fijo",47.552223662807
+3,"Tendencia cuadrática","fijo",58.8589539839415
+3,"Tendencia exponencial","fijo",47.5522236628069
 3,"Tendencia estacional","fijo",48.6443306339161
 3,"Holt","alpha 0.05;beta 0.05",3184.15543204349
 3,"Holt","alpha 0.05;beta 0.1",1627.01853610344

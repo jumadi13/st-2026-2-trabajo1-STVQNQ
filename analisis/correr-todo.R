@@ -200,10 +200,43 @@ for (i in 1:3) {
     ACF_lag2=acf_muestral(zd,min(2,nzd-1))[3],PACF_lag1=pacf_dl(acf_muestral(zd,1))[1])
   nb <- 4; cuts <- split(seq_along(zd), cut(seq_along(zd),breaks=nb,labels=FALSE))
   for (b in seq_along(cuts)) { v <- zd[cuts[[b]]]; filas_bloques[[length(filas_bloques)+1]] <- data.frame(serie=i,transformacion=if(i==1)"Diferencia regular" else if(i==2)"Log + diferencia estacional" else "Original",bloque=b,n=length(v),media=mean(v),varianza=var(v)) }
-  temporada <- (seq_len(T)-1) %% s + 1; amp <- tapply(y,temporada,mean); fitlin <- lm(y~seq_len(T)); an <- anova(lm(resid(fitlin)~factor(temporada)))
-  filas_est[[i]] <- data.frame(serie=i,periodo_candidato=s,acf_rezago_s=acf_muestral(y,s)[s+1],
-    media_estacional_min=min(amp),media_estacional_max=max(amp),amplitud_medias=max(amp)-min(amp),
-    F_anova_sobre_residuo_lineal=an$`F value`[1],p_valor=an$`Pr(>F)`[1])
+  temporada <- (seq_len(T)-1) %% s + 1
+  amp <- tapply(y,temporada,mean)
+  tt_est <- seq_len(T)
+  X_restringido <- cbind(Intercepto=1,t=tt_est)
+  X_completo <- cbind(X_restringido,1.0*outer(temporada,2:s,"=="))
+  colnames(X_completo) <- c("Intercepto","t",paste0("estacion_",2:s))
+
+  # Contraste F parcial calculado con las SCR de ambos modelos.
+  prueba_estacional <- prueba_f_parcial_manual(X_restringido,X_completo,y)
+
+  # Comprobación independiente: la comparación de modelos anidados de lm()
+  # debe reproducir el estadístico y el valor p obtenidos manualmente.
+  modelo_restringido <- lm(y~tt_est)
+  modelo_completo <- lm(y~tt_est+factor(temporada))
+  contraste_base <- stats::anova(modelo_restringido,modelo_completo)
+  F_verificacion <- unname(contraste_base[2,"F"])
+  p_verificacion <- unname(contraste_base[2,"Pr(>F)"])
+  stopifnot(
+    isTRUE(all.equal(prueba_estacional$F,F_verificacion,tolerance=1e-8)),
+    isTRUE(all.equal(prueba_estacional$p_valor,p_verificacion,tolerance=1e-8))
+  )
+
+  filas_est[[i]] <- data.frame(
+    serie=i,periodo_candidato=s,acf_rezago_s=acf_muestral(y,s)[s+1],
+    media_estacional_min=min(amp),media_estacional_max=max(amp),
+    amplitud_medias=max(amp)-min(amp),
+    F_parcial=prueba_estacional$F,
+    gl_numerador=prueba_estacional$gl_numerador,
+    gl_denominador=prueba_estacional$gl_denominador,
+    SCR_restringido=prueba_estacional$SCR_restringido,
+    SCR_completo=prueba_estacional$SCR_completo,
+    p_valor_parcial=prueba_estacional$p_valor,
+    decision_5pct=prueba_estacional$decision_5pct,
+    # Se conservan estos dos nombres usados en resultados anteriores.
+    F_anova_sobre_residuo_lineal=prueba_estacional$F,
+    p_valor=prueba_estacional$p_valor
+  )
   # Curvas MSE: un gráfico por serie; métodos fijos se separan de los ajustables.
   cv <- do.call(rbind,filas_curva); cv <- cv[cv$serie==i & is.finite(cv$MSE),,drop=FALSE]
   png(sprintf("figs/s%d_curvas_MSE.png",i),width=1200,height=750,res=130)
