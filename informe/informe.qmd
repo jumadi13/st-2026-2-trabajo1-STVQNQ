@@ -67,11 +67,17 @@ Para la serie 3, el último dato es sábado 11 de octubre de 2025, mientras que 
 
 # Descripción y patrón
 
+Los correlogramas que acompañan cada serie muestran las autocorrelaciones muestrales de los datos originales hasta el rezago 24. Las líneas punteadas corresponden a las bandas de referencia aproximadas ±1,96/√n; sirven como guía para revisar cada rezago, pero no constituyen una prueba conjunta de ausencia de autocorrelación. Por eso, su lectura se combina con la evolución de la serie, los gráficos de rezagos y el contraste estacional.
+
 ## Serie 1: cartera de crédito
 
 ![](../figs/s1_serie.png){fig-alt="Cartera de crédito mensual"}
 
 ![](../figs/s1_rezagos.png){fig-alt="Gráficos de rezagos de cartera"}
+
+![](../figs/s1_acf.png){fig-alt="Correlograma de la cartera mensual original"}
+
+El correlograma muestra una autocorrelación positiva muy alta en los primeros rezagos. En el primer mes alcanza 0,980 y desciende de manera gradual hasta 0,529 en el rezago 24; durante todo ese tramo permanece por encima de las bandas puntuales de referencia. Este decaimiento lento es consistente con la tendencia creciente que se observa en la serie y señala una persistencia fuerte en los niveles. No conviene interpretar este patrón como si proviniera de un proceso estacionario ni usarlo, por sí solo, para fijar un orden ARMA. Tampoco se distinguen picos estacionales aislados sobre el descenso general de la ACF.
 
 La serie presenta una tendencia creciente sostenida. La amplitud de las medias por mes calendario es pequeña en relación con esa tendencia. Al evaluar conjuntamente las variables indicadoras de los doce meses, una vez incluida la tendencia lineal, se obtiene F = `r fmt(est$F_parcial[est$serie==1])` con `r est$gl_numerador[est$serie==1]` y `r est$gl_denominador[est$serie==1]` grados de libertad, y p = `r fp(est$p_valor_parcial[est$serie==1])`. Con este resultado no se encuentra evidencia suficiente para afirmar que exista un patrón estacional anual en la cartera.
 
@@ -80,6 +86,10 @@ La serie presenta una tendencia creciente sostenida. La amplitud de las medias p
 ![](../figs/s2_serie.png){fig-alt="Primas trimestrales emitidas"}
 
 ![](../figs/s2_rezagos.png){fig-alt="Gráficos de rezagos de primas"}
+
+![](../figs/s2_acf.png){fig-alt="Correlograma de las primas trimestrales originales"}
+
+En esta serie la autocorrelación se mantiene positiva y elevada a lo largo de los 24 rezagos observados. Además, aparecen máximos que se repiten cada cuatro trimestres: la ACF es aproximadamente 0,905 en el rezago 4, 0,823 en el 8, 0,737 en el 12 y 0,507 en el 24. La repetición de esos máximos apunta a un componente estacional trimestral, mientras que su descenso gradual refleja que también hay persistencia en el nivel de la serie. Por eso, el correlograma se interpreta como la combinación de tendencia y un patrón que se repite anualmente, no como evidencia de estacionalidad aislada de los demás componentes.
 
 ![](../figs/s2_estacional.png){fig-alt="Perfil estacional trimestral"}
 
@@ -92,6 +102,10 @@ La serie muestra crecimiento de nivel y diferencias entre trimestres. Para el pe
 ![](../figs/s3_serie.png){fig-alt="Transacciones rechazadas por día"}
 
 ![](../figs/s3_rezagos.png){fig-alt="Gráficos de rezagos de rechazos"}
+
+![](../figs/s3_acf.png){fig-alt="Correlograma de los rechazos diarios originales"}
+
+El comportamiento de esta ACF es distinto al de las dos series anteriores. La autocorrelación del primer rezago es negativa (−0,489), en el segundo cambia a positiva (0,247) y en el tercero vuelve a ser negativa (−0,185). Después, la mayoría de las autocorrelaciones se acerca a cero, aunque se observan algunos picos aislados en rezagos posteriores. En particular, los rezagos 7, 14 y 21 no muestran una repetición que permita identificar un patrón semanal sostenido. En conjunto, el correlograma sugiere una dependencia principalmente de corto plazo, con alternancia de signo, y no una persistencia prolongada como la que aparece en las otras dos series.
 
 No se atribuye estacionalidad semanal solo por haber probado el período 7. La amplitud de las medias por día de semana es `r fmt(est$amplitud_medias[est$serie==3])` transacciones. Al evaluar conjuntamente los seis indicadores de día de semana, manteniendo la tendencia lineal en el modelo, se obtiene F = `r fmt(est$F_parcial[est$serie==3])` con `r est$gl_numerador[est$serie==3]` y `r est$gl_denominador[est$serie==3]` grados de libertad, y p = `r fp(est$p_valor_parcial[est$serie==3])`. La serie oscila alrededor de un nivel aproximadamente estable, con dependencia negativa marcada en el primer rezago; por tanto, el resultado del contraste se interpreta junto con el comportamiento temporal y no de forma aislada.
 
