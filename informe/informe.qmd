@@ -67,7 +67,7 @@ Para la serie 3, el último dato es sábado 11 de octubre de 2025, mientras que 
 
 # Descripción y patrón
 
-Los correlogramas que acompañan cada serie muestran las autocorrelaciones muestrales de los datos originales hasta el rezago 24. Las líneas punteadas corresponden a las bandas de referencia aproximadas ±1,96/√n; sirven como guía para revisar cada rezago, pero no constituyen una prueba conjunta de ausencia de autocorrelación. Por eso, su lectura se combina con la evolución de la serie, los gráficos de rezagos y el contraste estacional.
+Los correlogramas que acompañan cada serie muestran las autocorrelaciones muestrales de los datos originales hasta el rezago 24. Las líneas punteadas corresponden a las bandas de referencia aproximadas $\pm 1{,}96/\sqrt{n}$; sirven como guía para revisar cada rezago, pero no constituyen una prueba conjunta de ausencia de autocorrelación. Por eso, su lectura se combina con la evolución de la serie, los gráficos de rezagos y el contraste estacional.
 
 ## Serie 1: cartera de crédito
 
@@ -116,20 +116,20 @@ Para evaluar si las diferencias entre meses, trimestres o días de la semana apo
 
 Las hipótesis se expresan como
 
-\[
+$$
 H_0:\gamma_2=\gamma_3=\cdots=\gamma_s=0,
 \qquad
-H_1:\text{al menos uno de los }\gamma_j\text{ es distinto de cero}.
-\]
+H_1:\exists j\in\{2,\ldots,s\}:\gamma_j\neq0.
+$$
 
 El estadístico se calcula manualmente a partir de las sumas de cuadrados residuales de ambos modelos:
 
-\[
-F=\frac{(SCR_R-SCR_C)/q}{SCR_C/(n-p_C)},
-\]
+$$
+F=\frac{(\mathrm{SCR}_R-\mathrm{SCR}_C)/q}{\mathrm{SCR}_C/(n-p_C)},
+$$
 
 
-donde `SCR_R` corresponde al modelo restringido, `SCR_C` al modelo completo, `q` es el número de restricciones y `p_C` es el número de parámetros del modelo completo. Bajo la hipótesis nula y los supuestos del modelo lineal clásico, el estadístico sigue una distribución F con `q` y `n-p_C` grados de libertad. La decisión se toma con un nivel de significancia del 5 %: un valor p menor que 0,05 indica evidencia de que las categorías estacionales, consideradas en conjunto, mejoran la explicación de la serie una vez controlada la tendencia lineal.
+donde $\mathrm{SCR}_R$ corresponde al modelo restringido, $\mathrm{SCR}_C$ al modelo completo, $q$ es el número de restricciones y $p_C$ es el número de parámetros del modelo completo. Bajo la hipótesis nula y los supuestos del modelo lineal clásico, el estadístico sigue una distribución $F_{q,\,n-p_C}$. La decisión se toma con un nivel de significancia del 5 %: un valor p menor que 0,05 indica evidencia de que las categorías estacionales, consideradas en conjunto, mejoran la explicación de la serie una vez controlada la tendencia lineal.
 
 La tabla resume el contraste para los tres períodos candidatos. El cálculo se realiza con las matrices de diseño y las sumas de cuadrados obtenidas mediante operaciones matriciales; la comparación con los modelos ajustados por `lm()` se conserva únicamente como verificación independiente del resultado.
 
@@ -152,29 +152,48 @@ raices <- read.csv("../analisis/raices-operadores.csv",stringsAsFactors=FALSE)
 print(subset(raices,(serie==1 & candidata=="Diferencia regular") | (serie==2 & candidata=="Diferencia estacional")),row.names=FALSE)
 ```
 
-Para la serie 1 se prioriza la primera diferencia, (1-B), con raíz 1: elimina el componente de tendencia de primer orden sin aplicar una segunda diferencia que eleva la varianza y hace más negativa la autocorrelación de orden uno. La media de la primera diferencia es `r fmt(dep$media[dep$serie==1])` millones de pesos por mes; aún se aprecia cierto aumento entre bloques, de modo que la estacionariedad se considera aproximada y el pronóstico en niveles debe admitir una tendencia determinista.
+![](../figs/raices-operadores.png){fig-alt="Raíces de los operadores de diferenciación elegidos en el plano complejo"}
 
-Para la serie 2 se utiliza ( (1-B\^4)\log(Y_t) ). El logaritmo convierte un patrón multiplicativo en aditivo y la diferencia estacional elimina la estructura que se repite cada cuatro trimestres. El polinomio (1-B\^4) tiene raíces 1, −1, i y −i, todas de módulo uno; la raíz 1 corresponde al componente de nivel y las restantes raíces de unidad representan el ciclo estacional. No se aplica además una diferencia regular porque genera autocorrelación negativa fuerte y aumenta la varianza de la transformación.
+La tabla permite comparar las alternativas antes de decidir cuánto transformar. La elección no depende únicamente de obtener la menor varianza: también importa que la transformación responda al patrón de cada serie, que conserve una interpretación útil y que no introduzca diferencias innecesarias. Las raíces de los operadores elegidos se muestran en el plano complejo; el círculo unitario permite reconocer las raíces asociadas a las diferencias aplicadas.
 
-Para la serie 3 se conserva la serie original. Las medias y varianzas por bloques son parecidas y no se observa tendencia o estacionalidad semanal suficientemente clara para justificar diferenciar. Aplicar diferencias elevaría la varianza y produciría una autocorrelación de orden uno más negativa.
+Para la serie 1 se prioriza la primera diferencia, $(1-B)Y_t$, cuya ecuación característica tiene raíz unitaria en $z=1$. La varianza pasa de `r fmt(trans$varianza[trans$serie==1 & trans$candidata=="Original"])` en niveles a `r fmt(trans$varianza[trans$serie==1 & trans$candidata=="Diferencia regular"])` después de diferenciar. Se conserva la escala original porque permite interpretar directamente el resultado como cambio mensual de la cartera, en millones de pesos. Las medias por bloque todavía aumentan, de modo que la transformación reduce la tendencia, pero la estacionariedad de la media es aproximada y el pronóstico en niveles debe admitir una tendencia determinista.
 
+Para la serie 2 se utiliza $(1-B^4)\log(Y_t)$. El logaritmo representa de forma aditiva un comportamiento estacional de tipo multiplicativo y la diferencia estacional elimina la repetición que aparece cada cuatro trimestres. Esta alternativa tiene varianza `r fmt(trans$varianza[trans$serie==2 & trans$candidata=="Log + diferencia estacional"],5)` y autocorrelación de primer orden `r fmt(trans$r1[trans$serie==2 & trans$candidata=="Log + diferencia estacional"],3)`. Al agregar una diferencia regular, la varianza aumenta a `r fmt(trans$varianza[trans$serie==2 & trans$candidata=="Log + combinada"],5)` y la autocorrelación de primer orden pasa a `r fmt(trans$r1[trans$serie==2 & trans$candidata=="Log + combinada"],3)`, lo que respalda no aplicar esa diferencia adicional. Las medias por bloque de la transformación elegida disminuyen gradualmente; por eso, no se presenta como una estabilización perfecta de la media.
+
+Para la serie 3 se conserva $Y_t$ en niveles. Las medias por bloque se mantienen alrededor de 80 transacciones y las varianzas son relativamente parecidas. Además, la varianza de la serie original es `r fmt(trans$varianza[trans$serie==3 & trans$candidata=="Original"])`, mientras que la primera diferencia alcanza `r fmt(trans$varianza[trans$serie==3 & trans$candidata=="Diferencia regular"])`. Tampoco se encuentra evidencia suficiente de un patrón semanal que justifique aplicar una diferencia estacional. En este caso, diferenciar eleva la variabilidad y hace más negativa la autocorrelación de primer orden, por lo que no aporta una mejora clara.
+
+Para las transformaciones elegidas, la serie 1 utiliza $(1-B)$, cuya raíz es $z=1$; la serie 2 utiliza $(1-B^4)$, cuyas raíces son $z\in\{1,-1,i,-i\}$. Todas se ubican sobre el círculo unitario, como se aprecia en el plano complejo. La serie 3 permanece en niveles y, por tanto, no introduce un polinomio de diferenciación adicional.
 ## No sobrediferenciar
 
-La identidad de referencia es
+La identidad de referencia, para una serie débilmente estacionaria, es
 
-\[ \operatorname{Var}(Y_t-Y\_{t-1})=2\gamma(0)-2\gamma(1). \]
+$$
+\operatorname{Var}(Y_t-Y_{t-1})=2\gamma(0)-2\gamma(1).
+$$
 
 En una serie estacionaria con correlación positiva, la primera diferencia puede reducir varianza; al diferenciar una serie ya estacionaria, suele aparecer una correlación negativa artificial en el primer rezago y la varianza puede aumentar. En la serie 1 la varianza de la primera diferencia es `r fmt(trans$varianza[trans$serie==1 & trans$candidata=="Diferencia regular"])`; la segunda diferencia tiene varianza `r fmt(trans$varianza[trans$serie==1 & trans$candidata=="Combinada"])` en la tabla de candidatas. En la serie 2, la diferencia estacional sobre escala logarítmica tiene varianza `r fmt(trans$varianza[trans$serie==2 & trans$candidata=="Log + diferencia estacional"])` y r₁ = `r fmt(trans$r1[trans$serie==2 & trans$candidata=="Log + diferencia estacional"])`; combinarla con diferencia regular lleva r₁ a `r fmt(trans$r1[trans$serie==2 & trans$candidata=="Combinada"])`. En la serie 3, la serie original tiene varianza `r fmt(trans$varianza[trans$serie==3 & trans$candidata=="Original"])` y r₁ = `r fmt(trans$r1[trans$serie==3 & trans$candidata=="Original"])`; diferenciarla aumenta la varianza.
 
 ## Demostraciones de ecuaciones en diferencias
 
-**Holt.** Para h ≥ 3, el pronóstico es (\widehat Y\_{T+h}=L_T+\widehat T_T h), una función afín de h. Su segunda diferencia es cero, por lo que ( (1-B)\^2\widehat Y\_{T+h}=0 ). La ecuación característica ( (1-z)\^2=0 ) tiene raíz 1 doble, asociada a la tendencia lineal. La solución general es (a+bh).
+**Holt.** Para $h\geq 1$, el pronóstico es $\widehat{Y}_{T+h}=L_T+h\widehat{T}_T$, una función afín del horizonte $h$. Por ello, su segunda diferencia respecto de $h$ es cero:
 
-**Holt–Winters aditivo.** Para h ≥ s + 2, el componente estacional repetido se puede escribir como una función de período s y el nivel/tendencia como una función afín. El operador ( (1-B)(1-B\^s) ) elimina ambos componentes: ( (1-B\^s) ) anula la parte periódica y la diferencia restante anula la tendencia. El polinomio característico es ( (1-z)(1-z\^s) ). Sus raíces son las raíces s-ésimas de la unidad; la raíz 1 tiene multiplicidad dos, y las demás raíces de unidad corresponden a la estacionalidad. La solución general es la suma de una tendencia afín y una combinación periódica de período s.
+$$
+(1-B)^2\widehat{Y}_{T+h}=0.
+$$
+
+La ecuación característica $(1-z)^2=0$ tiene la raíz $z=1$ con multiplicidad dos, asociada a la tendencia lineal. La solución general de la ecuación en diferencias es $a+bh$.
+
+**Holt–Winters aditivo.** Para $h\geq s+2$, el componente estacional se repite cada $s$ períodos y el componente de nivel y tendencia es afín. El operador $(1-B^s)$ elimina la parte periódica; al aplicar después $(1-B)$, también se elimina la tendencia que queda como constante. Por tanto:
+
+$$
+(1-B)(1-B^s)\widehat{Y}_{T+h}=0.
+$$
+
+El polinomio característico es $(1-z)(1-z^s)$. Sus raíces son las raíces $s$-ésimas de la unidad; la raíz $z=1$ tiene multiplicidad dos y las restantes representan el componente periódico. La solución combina una tendencia afín con una componente estacional de período $s$.
 
 # Dependencia y estacionariedad
 
-Las figuras muestran ACF y PACF de la transformación elegida. La banda puntual de ruido blanco es (\pm1,96/\sqrt{n}); la banda de Bartlett para el rezago k usa (\pm1,96\sqrt{(1+2\sum_{j=1}^{k-1}r_j^2)/n}). La primera sirve como referencia si la serie fuera ruido blanco; la segunda incorpora la dependencia ya observada y ayuda a evaluar si una autocorrelación adicional destaca frente a una estructura correlacionada.
+Las figuras muestran ACF y PACF de la transformación elegida. La banda puntual de referencia para ruido blanco es $\pm 1{,}96/\sqrt{n}$. Para el rezago $k$, la aproximación de Bartlett se expresa como $\pm 1{,}96\sqrt{\left(1+2\sum_{j=1}^{k-1}\widehat{r}_j^2\right)/n}$. La primera sirve como referencia si la serie fuera ruido blanco; la segunda incorpora la dependencia ya observada y ayuda a evaluar si una autocorrelación adicional destaca frente a una estructura correlacionada.
 
 ![](../figs/s1_dependencia-transformada.png){fig-alt="ACF y PACF de la primera diferencia de la cartera"}
 
@@ -184,11 +203,17 @@ Las figuras muestran ACF y PACF de la transformación elegida. La banda puntual 
 
 ## Ljung–Box: prueba conjunta de ausencia de autocorrelación
 
-En cada serie, (H_0:r_1=\cdots=r\_{24}=0) frente a (H_1:) al menos una de esas autocorrelaciones es distinta de cero. El estadístico es (Q=n(n+2)\sum*{k=1}^{24}r_k^2/(n-k)), que bajo la nula se aproxima a una (\*\chi\^2{24}). Al 5 %, la región de rechazo es (Q\>36,415). La tabla entrega el estadístico y el valor p; se rechaza la nula en las tres series, lo que indica dependencia remanente y no ruido blanco.
+En cada serie, se contrasta $H_0:\rho_1=\cdots=\rho_m=0$ frente a $H_1:\exists k\in\{1,\ldots,m\}:\rho_k\neq0$. El estadístico de Ljung–Box es
+
+$$
+Q=n(n+2)\sum_{k=1}^{m}\frac{\widehat{\rho}_k^2}{n-k},
+$$
+
+que bajo la hipótesis nula se aproxima a una distribución $\chi_m^2$. En este análisis se utiliza $m=24$; al 5 %, la región de rechazo es $Q>36{,}415$. La tabla entrega el estadístico y el valor p; se rechaza la nula en las tres series, lo que indica dependencia remanente y no ruido blanco.
 
 ```{r}
 dep <- read.csv("../analisis/dependencia-transformada.csv")
-print(dep[,c("serie","n","media","varianza","r1","m","LB_Q","LB_gl","LB_p")],row.names=FALSE)
+print(dep[,c("serie","transformacion","formula","n","media","media_ponderada_bloques","varianza","r1","m","LB_Q","LB_gl","LB_p")],row.names=FALSE)
 ```
 
 -   **Serie 1:** Q = `r fmt(dep$LB_Q[dep$serie==1])`, p = `r fp(dep$LB_p[dep$serie==1])`. Se rechaza la ausencia conjunta de autocorrelación en las primeras 24 diferencias; la dependencia de corto plazo no desaparece al diferenciar.
@@ -203,7 +228,7 @@ print(bloques,row.names=FALSE)
 print(dep[,c("serie","L","LRV_Bartlett","SE_ingenuo","IC_ingenuo_inf","IC_ingenuo_sup","SE_largo_plazo","IC_LP_inf","IC_LP_sup")],row.names=FALSE)
 ```
 
-El intervalo ingenuo usa la varianza marginal dividida por n y trata las observaciones como si no hubiera dependencia. El intervalo de largo plazo usa la varianza de Bartlett con (L=\lfloor4(n/100)\^{2/9}\rfloor=4), por lo que reconoce la covarianza serial. El intervalo adecuado para una media de proceso dependiente es el de largo plazo. En la serie 1 la media de la transformación representa el aumento mensual; en la serie 2 representa el cambio logarítmico entre trimestres homólogos; en la serie 3 representa el nivel medio de rechazos diarios.
+El intervalo ingenuo usa la varianza marginal dividida por $n$ y trata las observaciones como si no hubiera dependencia. El intervalo de largo plazo usa la varianza de Bartlett con ancho de banda $L=\lfloor4(n/100)^{2/9}\rfloor=4$, por lo que reconoce la covarianza serial. El intervalo adecuado para una media de proceso dependiente es el de largo plazo. En la serie 1 la media de la transformación representa el aumento mensual; en la serie 2 representa el cambio logarítmico entre trimestres homólogos; en la serie 3 representa el nivel medio de rechazos diarios.
 
 # Pronóstico y evaluación
 
@@ -240,9 +265,15 @@ El archivo `R/05-evaluacion.R` implementa MCO manual, error estándar ordinario,
 
 ### Pruebas de coeficientes y diagnósticos de residuos
 
-Para cada coeficiente de tendencia, la hipótesis es (H_0:\beta\_j=0) frente a (H_1:\beta*j\ne0). El estadístico es (t=\widehat\beta*j/SE{HAC}(\widehat\beta*j)), con aproximación (t\*{n-p}); al 5 %, se rechaza si (\|t\|\>t{0,975;n-p}). La tabla informa estimación, error estándar ordinario, error robusto, t, p y decisión; la lectura depende del signo, la unidad y el modelo.
+Para cada coeficiente de tendencia, la hipótesis es $H_0:\beta_j=0$ frente a $H_1:\beta_j\neq0$. El estadístico se calcula como $t_j=\widehat{\beta}_j/SE_{\mathrm{HAC}}(\widehat{\beta}_j)$ y se compara, de forma aproximada, con una distribución $t_{n-p}$. Al 5 %, se rechaza $H_0$ cuando $|t_j|>t_{0{,}975;\,n-p}$. La tabla informa la estimación, los errores estándar ordinario y robusto, el estadístico, el valor p y la decisión; la lectura depende del signo, la unidad y el modelo.
 
-Para los residuos, Ljung–Box contrasta (H_0:r_1=\cdots=r_m=0) frente a la alternativa de alguna autocorrelación no nula, con (Q) aproximadamente (\chi\^2_m); para m = 24, el valor crítico al 5 % es (\chi\^2\_{24;0,95}=36,415). Jarque–Bera contrasta simetría y curtosis normales mediante (JB=n(S^2/6+(K-3)^2/24)), aproximadamente (\chi\^2_2), con crítico 5,991. Durbin–Watson se usa como diagnóstico y se lee con (d\approx2(1-r_1)), no como sustituto de la ACF.
+Para los residuos, Ljung–Box contrasta $H_0:\rho_1=\cdots=\rho_m=0$ frente a la alternativa de que alguna autocorrelación sea distinta de cero; bajo la nula, $Q$ se aproxima a una distribución $\chi_m^2$. Para $m=24$, el valor crítico al 5 % es $\chi^2_{24;0{,}95}=36{,}415$. Jarque–Bera contrasta la normalidad a partir de la asimetría $S$ y la curtosis $K$, mediante
+
+$$
+JB=n\left[\frac{S^2}{6}+\frac{(K-3)^2}{24}\right],
+$$
+
+que se aproxima a una distribución $\chi_2^2$, con valor crítico 5,991. Durbin–Watson se utiliza como diagnóstico de dependencia de primer orden y se interpreta con la aproximación $d\approx2(1-\widehat{\rho}_1)$; no sustituye la lectura de la ACF.
 
 ```{r}
 regcoef <- read.csv("../analisis/regresiones-coeficientes.csv",stringsAsFactors=FALSE)
@@ -255,7 +286,7 @@ Las tablas deben interpretarse modelo por modelo: un coeficiente significativo n
 
 ## Validación del ganador a un paso
 
-La validación se realiza sobre errores de origen móvil, no sobre residuos del ajuste final. La prueba t evalúa media cero; Ljung–Box evalúa autocorrelaciones hasta m = min(floor(n/4),24); Jarque–Bera contrasta asimetría y curtosis; Durbin–Watson se lee junto con (d\approx2(1-r_1)).
+La validación se realiza sobre errores de origen móvil, no sobre residuos del ajuste final. La prueba $t$ evalúa si la media del error es cero; Ljung–Box evalúa autocorrelaciones hasta $m=\min(\lfloor n/4\rfloor,24)$; Jarque–Bera contrasta asimetría y curtosis; Durbin–Watson se lee junto con la aproximación $d\approx2(1-\widehat{\rho}_1)$.
 
 ![](../figs/s1_errores.png){fig-alt="Errores de origen móvil y ACF del ganador a un paso de la serie 1"}
 
@@ -272,7 +303,7 @@ En la tabla se reportan la media de los errores, la prueba t de media cero, Ljun
 
 ## Pronóstico final y banda heurística
 
-El método que minimiza RMSE en el horizonte de decisión se reajusta con toda la serie. La banda se construye como pronóstico ± 1,96 desviaciones estándar de los errores de origen móvil para cada horizonte; es una referencia heurística, no una garantía probabilística formal.
+El método que minimiza RMSE en el horizonte de decisión se reajusta con toda la serie. Para cada horizonte $h$, la banda se construye como $\widehat{Y}_{T+h}\pm1{,}96s_h$, donde $s_h$ es la desviación estándar de los errores de origen móvil; es una referencia heurística, no una garantía probabilística formal.
 
 ![](../figs/s1_pronostico.png){fig-alt="Pronóstico de cartera para seis meses"}
 

@@ -190,16 +190,39 @@ for (i in 1:3) {
         coeficientes=paste(polys[[nmtr]],collapse=";"),raiz=as.character(r0),real=Re(r0),imaginaria=Im(r0),modulo=Mod(r0))
     }
   }
+  # Transformacion que se conserva para el analisis de cada serie.
+  nombre_transformacion <- c("Diferencia regular", "Log + diferencia estacional", "Original")[i]
+  formula_transformacion <- c("(1-B)Y_t", "(1-B^4)log(Y_t)", "Y_t")[i]
   zd <- if (i==1) diferenciar(y,1,0,s) else if (i==2) diff(log(y),lag=s) else y
+  zd_referencia <- if (i==1) diff(y) else if (i==2) diff(log(y),lag=s) else as.numeric(y)
+  stopifnot(
+    length(zd) == length(zd_referencia),
+    isTRUE(all.equal(as.numeric(zd), as.numeric(zd_referencia), tolerance=1e-12)),
+    all(is.finite(zd))
+  )
   nzd <- length(zd); mm <- min(floor(nzd/4),24); lj <- ljung_box(zd,mm); L <- floor(4*(nzd/100)^(2/9)); lrv <- varianza_largo_plazo(zd,L)
   se0 <- sd(zd)/sqrt(nzd); selp <- sqrt(lrv/nzd)
-  filas_dep[[i]] <- data.frame(serie=i,n=nzd,media=mean(zd),varianza=var(zd),r1=acf_muestral(zd,1)[2],m=mm,L=L,
-    LB_Q=lj$Q,LB_gl=lj$gl,LB_p=lj$p,LRV_Bartlett=lrv,SE_ingenuo=se0,
-    IC_ingenuo_inf=mean(zd)-1.96*se0,IC_ingenuo_sup=mean(zd)+1.96*se0,
-    SE_largo_plazo=selp,IC_LP_inf=mean(zd)-1.96*selp,IC_LP_sup=mean(zd)+1.96*selp,
-    ACF_lag2=acf_muestral(zd,min(2,nzd-1))[3],PACF_lag1=pacf_dl(acf_muestral(zd,1))[1])
   nb <- 4; cuts <- split(seq_along(zd), cut(seq_along(zd),breaks=nb,labels=FALSE))
-  for (b in seq_along(cuts)) { v <- zd[cuts[[b]]]; filas_bloques[[length(filas_bloques)+1]] <- data.frame(serie=i,transformacion=if(i==1)"Diferencia regular" else if(i==2)"Log + diferencia estacional" else "Original",bloque=b,n=length(v),media=mean(v),varianza=var(v)) }
+  medias_bloques <- vapply(cuts, function(ind) mean(zd[ind]), numeric(1))
+  media_ponderada_bloques <- weighted.mean(medias_bloques, lengths(cuts))
+  stopifnot(abs(media_ponderada_bloques - mean(zd)) < 1e-10)
+  filas_dep[[i]] <- data.frame(
+    serie=i, transformacion=nombre_transformacion, formula=formula_transformacion,
+    n=nzd, media=mean(zd), media_ponderada_bloques=media_ponderada_bloques,
+    varianza=var(zd), r1=acf_muestral(zd,1)[2], m=mm, L=L,
+    LB_Q=lj$Q, LB_gl=lj$gl, LB_p=lj$p, LRV_Bartlett=lrv, SE_ingenuo=se0,
+    IC_ingenuo_inf=mean(zd)-1.96*se0, IC_ingenuo_sup=mean(zd)+1.96*se0,
+    SE_largo_plazo=selp, IC_LP_inf=mean(zd)-1.96*selp, IC_LP_sup=mean(zd)+1.96*selp,
+    ACF_lag2=acf_muestral(zd,min(2,nzd-1))[3],
+    PACF_lag1=pacf_dl(acf_muestral(zd,1))[1]
+  )
+  for (b in seq_along(cuts)) {
+    v <- zd[cuts[[b]]]
+    filas_bloques[[length(filas_bloques)+1]] <- data.frame(
+      serie=i, transformacion=nombre_transformacion, bloque=b,
+      n=length(v), media=mean(v), varianza=var(v)
+    )
+  }
   temporada <- (seq_len(T)-1) %% s + 1
   amp <- tapply(y,temporada,mean)
   tt_est <- seq_len(T)
@@ -254,6 +277,39 @@ write.csv(do.call(rbind,filas_raices),"analisis/raices-operadores.csv",row.names
 write.csv(do.call(rbind,filas_dep),"analisis/dependencia-transformada.csv",row.names=FALSE)
 write.csv(do.call(rbind,filas_bloques),"analisis/bloques-estacionariedad.csv",row.names=FALSE)
 write.csv(do.call(rbind,filas_est),"analisis/evidencia-estacionalidad.csv",row.names=FALSE)
+
+# Raices de los operadores elegidos: primera diferencia para cartera y
+# diferencia estacional de orden 4 sobre log(primas). Rechazos se conserva
+# en niveles, por lo que no tiene un polinomio de diferenciacion que graficar.
+raices_s1 <- polinomio_rezago(c(1, -1))
+raices_s2 <- polinomio_rezago(c(1, 0, 0, 0, -1))
+stopifnot(
+  nrow(raices_s1) == 1L,
+  abs(raices_s1$raiz[1] - 1) < 1e-8,
+  nrow(raices_s2) == 4L,
+  all(abs(raices_s2$modulo - 1) < 1e-8)
+)
+
+png("figs/raices-operadores.png", width=1000, height=850, res=130)
+angulo <- seq(0, 2*pi, length.out=361)
+plot(NA_real_, NA_real_, type="n", xlim=c(-1.2, 1.2), ylim=c(-1.2, 1.2),
+     asp=1, xlab="Parte real", ylab="Parte imaginaria",
+     main="Raices de los operadores de diferenciacion elegidos")
+lines(cos(angulo), sin(angulo), lty=2, col="gray45", lwd=1.4)
+abline(h=0, v=0, col="gray85")
+points(raices_s1$real, raices_s1$imaginaria, pch=1, cex=2.0, lwd=2, col="steelblue4")
+points(raices_s2$real, raices_s2$imaginaria, pch=17, cex=1.35, col="firebrick3")
+etiquetas_raices <- ifelse(abs(raices_s2$imaginaria) < 1e-8,
+                            ifelse(raices_s2$real > 0, "1", "-1"),
+                            ifelse(raices_s2$imaginaria > 0, "i", "-i"))
+text(raices_s2$real, raices_s2$imaginaria,
+     labels=etiquetas_raices, pos=c(2, 4, 4, 4), offset=0.7, cex=0.9)
+legend("bottomleft",
+       legend=c("Serie 1: (1-B)", "Serie 2: (1-B^4)", "Circulo unitario: |z|=1"),
+       col=c("steelblue4", "firebrick3", "gray45"),
+       pch=c(1, 17, NA), lty=c(NA, NA, 2), bty="n", cex=0.9)
+mtext("Serie 3: se conserva en niveles (sin diferenciacion)", side=3, line=0.15, cex=0.85)
+dev.off()
 
 saveRDS(resultados,"analisis/resultados.rds")
 writeLines(capture.output(sessionInfo()),"sesion-info.txt")
